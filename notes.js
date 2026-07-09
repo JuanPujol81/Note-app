@@ -1,84 +1,153 @@
-const fs = require('fs')
-const chalk = require('chalk')
-const { title } = require('process')
+const fs = require("node:fs");
+const path = require("node:path");
 
-//////////Add a note to the notes.json file
-const addNote = (title, body) => {
-    
-    debugger
-    
-    const notes = loadNotes()
-    const titleTaken = notes.find((note) => note.title === title)
-    if(titleTaken === undefined){
-        notes.push({
-            title: title,
-            body: body
-        })
-        saveNotes(notes)
-        console.log(chalk.green.inverse('New note Aded'))
-    }else{
-        console.log(chalk.red.inverse('Title taken :' + title))
+const DEFAULT_NOTES_FILE = process.env.NOTES_FILE || path.join(process.cwd(), "notes.json");
+
+function normalizeTitle(title) {
+  return String(title || "").trim();
+}
+
+function normalizeBody(body) {
+  return String(body || "").trim();
+}
+
+function getNoteKey(title) {
+  return normalizeTitle(title).toLowerCase();
+}
+
+function loadNotes(filePath = DEFAULT_NOTES_FILE) {
+  try {
+    const rawNotes = fs.readFileSync(filePath, "utf8");
+    const notes = JSON.parse(rawNotes);
+
+    return Array.isArray(notes) ? notes : [];
+  } catch (error) {
+    if (error.code === "ENOENT") {
+      return [];
     }
+
+    throw new Error(`Could not read notes file: ${error.message}`);
+  }
 }
 
-//////////Remove a note from the notes.json file
-const removeNote = title => {
-    const notes = loadNotes()
-    const newArray = notes.filter(element => element.title != title)
-
-    if(newArray.length == notes.length)
-        console.log(chalk.red.inverse('No note found!'))
-    else{
-        saveNotes(newArray)
-        console.log(chalk.green.inverse('Note removed!'))
-    }
-        
+function saveNotes(notes, filePath = DEFAULT_NOTES_FILE) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, `${JSON.stringify(notes, null, 2)}\n`);
 }
 
-///////Search for the match title of the notes and printed on screen
-const readNote = (title) => {
-    const notesArray = loadNotes()
-    const noteToRead = notesArray.find(note => note.title === title)
-    if(noteToRead === undefined)
-        console.log(chalk.red.bold('No Note Was Found'))
-    else{
-        console.log(chalk.underline.white.bold.inverse(noteToRead.title + ': '))
-        if(noteToRead.body)
-            console.log(chalk.white.inverse(noteToRead.body))
-    }
+function addNote(title, body = "", options = {}) {
+  const filePath = options.filePath || DEFAULT_NOTES_FILE;
+  const normalizedTitle = normalizeTitle(title);
+  const normalizedBody = normalizeBody(body);
+
+  if (!normalizedTitle) {
+    return {
+      ok: false,
+      message: "A note title is required.",
+    };
+  }
+
+  const notes = loadNotes(filePath);
+  const titleExists = notes.some(
+    (note) => getNoteKey(note.title) === getNoteKey(normalizedTitle),
+  );
+
+  if (titleExists) {
+    return {
+      ok: false,
+      message: `A note titled "${normalizedTitle}" already exists.`,
+    };
+  }
+
+  const note = {
+    title: normalizedTitle,
+    body: normalizedBody,
+    createdAt: new Date().toISOString(),
+    updatedAt: new Date().toISOString(),
+  };
+
+  notes.push(note);
+  saveNotes(notes, filePath);
+
+  return {
+    ok: true,
+    message: `Added note "${normalizedTitle}".`,
+    note,
+  };
 }
 
-///////////Listed all the notes and print them on the console
-const listNotes = () => {
-    const notesListed = loadNotes()
-    console.log(chalk.green.inverse('Your notes:'))
-    notesListed.forEach(element => {
-        console.log(chalk.yellow.inverse('Note Title: ' + element.title))
-        if(element.body)
-            console.log(chalk.grey.inverse(element.body))
-        })
+function removeNote(title, options = {}) {
+  const filePath = options.filePath || DEFAULT_NOTES_FILE;
+  const normalizedTitle = normalizeTitle(title);
+
+  if (!normalizedTitle) {
+    return {
+      ok: false,
+      message: "A note title is required.",
+    };
+  }
+
+  const notes = loadNotes(filePath);
+  const remainingNotes = notes.filter(
+    (note) => getNoteKey(note.title) !== getNoteKey(normalizedTitle),
+  );
+
+  if (remainingNotes.length === notes.length) {
+    return {
+      ok: false,
+      message: `No note titled "${normalizedTitle}" was found.`,
+    };
+  }
+
+  saveNotes(remainingNotes, filePath);
+
+  return {
+    ok: true,
+    message: `Removed note "${normalizedTitle}".`,
+  };
 }
 
-//////////Replace the notes.json file content with notes content
-const saveNotes = (notes) => {
-        const newBookJson = JSON.stringify(notes)
-        fs.writeFileSync('notes.json' , newBookJson)
+function listNotes(options = {}) {
+  const filePath = options.filePath || DEFAULT_NOTES_FILE;
+
+  return loadNotes(filePath).sort((firstNote, secondNote) =>
+    firstNote.title.localeCompare(secondNote.title),
+  );
 }
 
-//////////Extract all the content from the notes.json file
-const loadNotes = () => {
-    try{
-        const dataBuffer = fs.readFileSync('notes.json')
-        const dataJSON = dataBuffer.toString()
-        return JSON.parse(dataJSON)
-    }catch(e){
-        return []
-    }
+function readNote(title, options = {}) {
+  const filePath = options.filePath || DEFAULT_NOTES_FILE;
+  const normalizedTitle = normalizeTitle(title);
+
+  if (!normalizedTitle) {
+    return {
+      ok: false,
+      message: "A note title is required.",
+    };
+  }
+
+  const note = loadNotes(filePath).find(
+    (storedNote) => getNoteKey(storedNote.title) === getNoteKey(normalizedTitle),
+  );
+
+  if (!note) {
+    return {
+      ok: false,
+      message: `No note titled "${normalizedTitle}" was found.`,
+    };
+  }
+
+  return {
+    ok: true,
+    note,
+  };
 }
 
 module.exports = {
-    addNote: addNote,
-    removeNote: removeNote,
-    listNotes: listNotes,
-    readNote: readNote
-}
+  addNote,
+  loadNotes,
+  listNotes,
+  readNote,
+  removeNote,
+  saveNotes,
+};

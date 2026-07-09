@@ -1,16 +1,24 @@
 {
-  "name": "notes-app",
+  "name": "note-app",
   "version": "1.0.0",
-  "description": "",
+  "description": "A dependency-free Node.js command-line notes app that stores notes in JSON.",
   "main": "app.js",
-  "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+  "bin": {
+    "note-app": "./app.js"
   },
-  "author": "",
-  "license": "ISC",
-  "dependencies": {
-    "chalk": "^4.1.2",
-    "validator": "^13.7.0",
-    "yargs": "^17.3.1"
+  "scripts": {
+    "start": "node app.js",
+    "test": "node --test"
+  },
+  "keywords": [
+    "node",
+    "cli",
+    "notes",
+    "json"
+  ],
+  "author": "Juan Raul Pujol",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
   }
 }
